@@ -73,6 +73,9 @@ separate as a token account. If the dashboard shows one OpenAI card, that is why
   no durable alternative; `venice` uses the Admin key because its Clerk cookie
   expires in about 60 seconds.
 - Extra Claude accounts are cookies rather than claude-swap slots.
+- A Claude `setup-token` value is inference-scoped, so `/usage` reports "No usage
+  limits to show for this sign-in" and CodexBar cannot read quota from it. Use a
+  full `/login` instead; `claude-token` is only useful for spend, not quota.
 - `lumo` needs the Lumo file login or a cookie; the CLI is not in the image, so the
   file login requires adding it.
 - The window's taskbar identity is `qml`, not CodexBar.

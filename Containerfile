@@ -3,10 +3,12 @@ FROM registry.fedoraproject.org/fedora:45
 
 ARG CODEX_CLI_VERSION=0.180.0
 ARG CLAUDE_CLI_VERSION=2.1.357
+ARG GROK_CLI_VERSION=2.0.25
+# grok's published feed, pinned; see pins.env
 
 # libcurl is CodexBar's Linux HTTP transport; the rest are the provider runtimes.
 RUN dnf -y --setopt=install_weak_deps=False install \
-      nodejs22 nodejs22-npm libcurl libcurl-devel ca-certificates python3 \
+      nodejs22 nodejs22-npm libcurl libcurl-devel ca-certificates python3 zstd \
  && dnf -y clean all \
  && rm -rf /var/cache/dnf
 
@@ -18,6 +20,14 @@ RUN set -eu; \
       npm install -g --no-fund --no-audit "$spec"; \
     done; \
     npm cache clean --force
+
+# Grok Build CLI from xAI's public feed (checksum-verified by its own installer).
+RUN set -eu; \
+    curl -fsSL -A 'curl/8.21' https://x.ai/cli/unified/install.sh -o /tmp/grok-install.sh; \
+    GROK_HOME=/opt/grok HOME=/root bash /tmp/grok-install.sh "${GROK_CLI_VERSION}"; \
+    rm -f /tmp/grok-install.sh; \
+    ln -sfn /opt/grok/bin/grok /usr/local/bin/grok; \
+    chmod -R a+rX /opt/grok
 
 COPY codexbar-cli/ /opt/codexbar/
 RUN ln -s /opt/codexbar/codexbar /usr/local/bin/codexbar \
@@ -33,6 +43,7 @@ ENV DISABLE_AUTOUPDATER=1 \
     CODEX_HOME=/home/codexbar/.codex \
     CLAUDE_CONFIG_DIR=/home/codexbar/.claude \
     LUMO_HOME=/home/codexbar/.lumo \
+    GROK_HOME=/home/codexbar/.grok \
     XDG_CONFIG_HOME=/home/codexbar/.config \
     XDG_DATA_HOME=/home/codexbar/.local/share \
     HOME=/home/codexbar \

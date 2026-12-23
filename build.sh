@@ -29,6 +29,7 @@ podman build \
   --pull=newer \
   --build-arg "CODEX_CLI_VERSION=${CODEX_CLI_VERSION}" \
   --build-arg "CLAUDE_CLI_VERSION=${CLAUDE_CLI_VERSION}" \
+  --build-arg "GROK_CLI_VERSION=${GROK_CLI_VERSION}" \
   --tag "${IMAGE}:${CODEXBAR_VERSION}" \
   --tag "${IMAGE}:latest" \
   --file "$PWD/Containerfile" "$ctx"

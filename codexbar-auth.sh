@@ -63,8 +63,8 @@ case "${1:-}" in
     echo "stored CLAUDE_OAUTH_TOKEN and restarted"
     ;;
   grok)
-    echo "==> Grok sign-in"
-    c grok login
+    echo "==> Grok sign-in (device code)"
+    c grok login --device-auth
     ;;
   lumo)
     echo "==> Lumo sign-in"

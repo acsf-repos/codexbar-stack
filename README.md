@@ -69,7 +69,11 @@ separate as a token account. If the dashboard shows one OpenAI card, that is why
 
 - **No tray, no Quick View, no Settings UI.** Config is CLI-only, by design.
 - The served dashboard cannot draw API balances, so the window carries a **Spend** strip fed
-  by loopback `/usage`. It shows balance rows only — spend totals are filtered out.
+  by loopback `/usage` and a local balances feed (`codexbar-balances.service`, port 8099).
+  It shows balance rows only — spend totals are filtered out.
+- `perplexity` and `venice` are disabled as providers: their cards are broken or fake, so the
+  feed serves their balances instead. Their credentials stay in the config for that reason;
+  do not delete them. `openai` is disabled too; balances come from `openai-orgs.tsv`.
 - API balances for OpenAI orgs come from a browser session token, because every API key
   type is refused (`sk-admin-` gets org usage, `sk-svcacct-` and `at-` get neither). Put
   `label<TAB>sess-...<TAB>org-...` lines in `~/.local/share/codexbar-stack/openai-orgs.tsv`

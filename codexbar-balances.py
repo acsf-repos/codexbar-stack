@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Loopback balances feed for providers the dashboard cannot draw.
+
+Serves GET /balances.json on 127.0.0.1:8099 with rows:
+  {"who": "...", "amount": "..."}
+Credentials are read from the container config; nothing leaves the host except
+the upstream calls themselves.
+"""
+import json
+import re
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+CACHE_TTL = 60
+_cache = {"at": 0, "body": b"[]"}
+_lock = threading.Lock()
+
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36")
+
+
+def config():
+    out = subprocess.run(["podman", "exec", "codexbar", "codexbar", "config",
+                          "dump", "--show-secrets"], capture_output=True, timeout=20)
+    return {p["id"]: p for p in json.loads(out.stdout)["providers"]}
+
+
+def get(url, headers, timeout=20):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status, r.read()
+
+
+def perplexity(cfg):
+    p = cfg.get("perplexity") or {}
+    ck = p.get("cookieHeader") or ""
+    if not ck:
+        return None
+    headers = {
+        "Cookie": ck, "User-Agent": UA, "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.5", "Referer": "https://www.perplexity.ai/account/usage",
+        "Origin": "https://www.perplexity.ai", "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin",
+    }
+    try:
+        status, body = get("https://www.perplexity.ai/rest/billing/credits"
+                           "?version=2.18&source=default", headers)
+    except urllib.error.HTTPError as e:
+        return ("Perplexity", "HTTP %d" % e.code)
+    if status != 200:
+        return ("Perplexity", "HTTP %d" % status)
+    d = json.loads(body)
+    cents = sum(g.get("remaining_cents", 0) or 0 for g in d.get("credit_grants", []))
+    return ("Perplexity", "%.2f USD left" % (cents / 100.0))
+
+
+def venice(cfg):
+    p = cfg.get("venice") or {}
+    key = p.get("apiKey") or ""
+    if not key:
+        return ("Venice", "no key")
+    try:
+        status, body = get("https://api.venice.ai/api/v1/billing/balance",
+                           {"Authorization": "Bearer " + key, "User-Agent": UA})
+    except urllib.error.HTTPError as e:
+        return ("Venice", "HTTP %d" % e.code)
+    if status != 200:
+        return ("Venice", "HTTP %d" % status)
+    b = json.loads(body).get("balances") or {}
+    parts = []
+    if isinstance(b.get("usd"), (int, float)):
+        parts.append("%.2f USD" % b["usd"])
+    if isinstance(b.get("diem"), (int, float)):
+        parts.append("%.2f DIEM" % b["diem"])
+    return ("Venice", (" + ".join(parts) or "0.00 USD") + " left")
+
+
+def grok(cfg):
+    p = cfg.get("grok") or {}
+    if not p.get("enabled", True):
+        return None
+    try:
+        out = subprocess.run(["podman", "exec", "codexbar", "codexbar", "usage",
+                              "--provider", "grok", "--json"],
+                             capture_output=True, timeout=90)
+        d = json.loads(out.stdout)[0]
+    except Exception:
+        return ("Grok", "unavailable")
+    if d.get("error"):
+        return ("Grok", d["error"].get("message", "error")[:40])
+    u = d.get("usage") or {}
+    for w in (u.get("primary"), u.get("secondary")):
+        if w and isinstance(w.get("usedPercent"), (int, float)):
+            return ("Grok", "%.0f%% weekly left" % (100 - w["usedPercent"]))
+    return None
+
+
+def build():
+    rows = []
+    try:
+        cfg = config()
+    except Exception:
+        return rows
+    for fn in (perplexity, venice, grok):
+        try:
+            r = fn(cfg)
+        except Exception:
+            r = None
+        if r:
+            rows.append({"who": r[0], "amount": r[1]})
+    return rows
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path.split("?")[0] != "/balances.json":
+            self.send_response(404)
+            self.end_headers()
+            return
+        with _lock:
+            if time.time() - _cache["at"] > CACHE_TTL:
+                _cache["body"] = json.dumps(build()).encode()
+                _cache["at"] = time.time()
+            body = _cache["body"]
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()

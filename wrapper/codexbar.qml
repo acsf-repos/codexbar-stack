@@ -99,8 +99,21 @@ ApplicationWindow {
         xhr.send()
     }
 
+    function addRows(pairs) {
+        const rows = win.balanceRows.slice()
+        for (const p of pairs) rows.push({ who: p.who, amount: p.amount, period: "" })
+        win.balanceRows = rows
+    }
+
     function loadBalances() {
         win.balanceRows = []
+        const feed = new XMLHttpRequest()
+        feed.onreadystatechange = function() {
+            if (feed.readyState !== XMLHttpRequest.DONE || feed.status !== 200) return
+            try { win.addRows(JSON.parse(feed.responseText)) } catch (e) { console.error("feed: " + e) }
+        }
+        feed.open("GET", "http://127.0.0.1:8099/balances.json")
+        feed.send()
         if (!win.orgsArg) return
         for (const rec of win.orgsArg.split(";")) {
             const f = rec.split("|")

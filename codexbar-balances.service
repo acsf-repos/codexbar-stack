@@ -1,0 +1,10 @@
+[Unit]
+Description=CodexBar loopback balances feed
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/codexbar-stack/codexbar-balances.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

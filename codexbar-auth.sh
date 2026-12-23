@@ -85,6 +85,10 @@ c = json.load(open(path))
 e = next(x for x in c["providers"] if x["id"] == prov)
 ta = e.get("tokenAccounts") or {"version": 1, "activeIndex": 0, "accounts": []}
 ta.setdefault("accounts", [])
+# The provider-level key is ignored once token accounts exist, so migrate it in.
+if e.get("apiKey") and not ta["accounts"]:
+    ta["accounts"].append({"id": str(uuid.uuid4()), "label": "Primary key",
+                           "token": e["apiKey"], "addedAt": int(time.time())})
 ta["accounts"].append({
     "id": str(uuid.uuid4()),
     "label": label,

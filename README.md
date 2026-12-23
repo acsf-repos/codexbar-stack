@@ -46,14 +46,11 @@ Then `codexbar-ui` or the **CodexBar** menu entry.
 Everything enters on stdin; nothing appears in argv.
 
 ```sh
-~/.local/share/codexbar-stack/codexbar-auth codex premium   # ChatGPT OAuth
-~/.local/share/codexbar-stack/codexbar-auth codex standard
-~/.local/share/codexbar-stack/codexbar-auth codex personal
-~/.local/share/codexbar-stack/codexbar-auth claude          # seat A only
+~/.local/share/codexbar-stack/codexbar-auth codex <name>    # one ChatGPT home per account
+~/.local/share/codexbar-stack/codexbar-auth claude
 ~/.local/share/codexbar-stack/codexbar-auth grok
 
-printf '%s' 'sk-...' | .../codexbar-auth key openai        # business org admin
-printf '%s' 'sk-...' | .../codexbar-auth key openai        # personal org admin (second account)
+printf '%s' 'sk-...' | .../codexbar-auth key openai        # org admin key
 printf '%s' 'sk-...' | .../codexbar-auth key venice
 printf '%s' '...'    | .../codexbar-auth cookie claudeplatform
 printf '%s' '...'    | .../codexbar-auth cookie mistral
@@ -62,12 +59,11 @@ printf '%s' '...'    | .../codexbar-auth cookie grok        # instead of `grok l
 printf '%s' '...'    | .../codexbar-auth cookie lumo
 ```
 
-Per-seat ChatGPT OAuth needs one `codex login` per home; the three homes are
-already created and registered in `codexProfileHomePaths`.
+Each ChatGPT account needs its own home and its own `codex login`; a home is
+registered in `codexProfileHomePaths` the first time you sign in with it.
 
-Second OpenAI org key: `set-api-key` overwrites the provider key, so the second
-key only stays separate if you add it as a token account. If the dashboard shows
-one OpenAI card, that is why.
+`set-api-key` overwrites the provider key, so a second OpenAI org key only stays
+separate as a token account. If the dashboard shows one OpenAI card, that is why.
 
 ## Known limits
 
@@ -76,7 +72,7 @@ one OpenAI card, that is why.
 - Cookies sit in the config inside the volume. `claudeplatform` and `mistral` have
   no durable alternative; `venice` uses the Admin key because its Clerk cookie
   expires in about 60 seconds.
-- Claude seat B is a cookie, not a slot (cswap deliberately omitted).
+- Extra Claude accounts are cookies rather than claude-swap slots.
 - `lumo` needs the Lumo file login or a cookie; the CLI is not in the image, so the
   file login requires adding it.
 - The window's taskbar identity is `qml`, not CodexBar.

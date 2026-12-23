@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "hooks": null,
+  "providers": [
+    { "id": "codex", "enabled": true, "source": "oauth", "cookieSource": "auto" },
+    { "id": "openai", "enabled": true, "source": "api", "cookieSource": "off" },
+    { "id": "claude", "enabled": true, "source": "oauth", "cookieSource": "off" },
+    { "id": "claudeplatform", "enabled": true, "source": "web", "cookieSource": "manual" },
+    { "id": "grok", "enabled": true, "source": "auto", "cookieSource": "manual" },
+    { "id": "mistral", "enabled": true, "source": "web", "cookieSource": "manual" },
+    { "id": "perplexity", "enabled": true, "source": "web", "cookieSource": "manual" },
+    { "id": "venice", "enabled": true, "source": "api", "cookieSource": "off" },
+    { "id": "lumo", "enabled": true, "source": "auto", "cookieSource": "manual" }
+  ]
+}

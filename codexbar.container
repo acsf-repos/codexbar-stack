@@ -1,0 +1,31 @@
+[Unit]
+Description=CodexBar backend (pinned CLIs, loopback serve)
+
+[Container]
+ContainerName=codexbar
+Image=localhost/codexbar-stack:latest
+Network=host
+Volume=codexbar-home:/home/codexbar
+EnvironmentFile=%h/.local/share/codexbar-stack/dashboard.env
+Environment=HOME=/home/codexbar
+ReadOnly=true
+Tmpfs=/tmp:rw,size=64m
+DropCapability=ALL
+NoNewPrivileges=true
+PidsLimit=512
+Memory=4g
+RemapUsers=keep-id
+HealthCmd=/usr/bin/curl -fsS http://127.0.0.1:8080/health
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=20s
+HealthOnFailure=kill
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target

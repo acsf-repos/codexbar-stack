@@ -1,0 +1,80 @@
+#!/bin/bash
+# Credential entry. Every secret arrives on stdin, never in argv.
+#   codexbar-auth codex premium|standard|personal   ChatGPT OAuth into a dedicated home
+#   codexbar-auth claude                            Anthropic OAuth (seat A)
+#   codexbar-auth grok                              Grok login
+#   codexbar-auth lumo                              Lumo file login (optional)
+#   codexbar-auth key <provider> <label>            API key on stdin
+#   codexbar-auth cookie <provider> [label]         cookie header on stdin
+#   codexbar-auth status                            redacted config
+set -euo pipefail
+c() { podman exec -it codexbar "$@"; }
+ct() { podman exec -i codexbar "$@"; }
+
+cfg=/home/codexbar/.config/codexbar/config.json
+
+register_home() { # $1 = absolute container path
+  ct python3 - "$1" <<'PY'
+import json, os, sys
+path = "/home/codexbar/.config/codexbar/config.json"
+p = "/" + sys.argv[1].lstrip("/")
+c = json.load(open(path))
+provs = c.setdefault("providers", [])
+e = next((x for x in provs if x.get("id") == "codex"), None)
+if e is None:
+    e = {"id": "codex", "enabled": True, "source": "oauth"}
+    provs.append(e)
+homes = e.setdefault("codexProfileHomePaths", [])
+if p not in homes:
+    homes.append(p)
+os.makedirs("/home/codexbar/.config/codexbar", exist_ok=True)
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(c, f, indent=2)
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+print("registered " + p)
+PY
+}
+
+case "${1:-}" in
+  codex)
+    name="${2:?premium|standard|personal}"
+    home="/home/codexbar/.codex-$name"
+    ct mkdir -p "$home"
+    echo "==> ChatGPT sign-in for seat: $name"
+    c env "CODEX_HOME=$home" codex login
+    register_home "$home"
+    systemctl --user restart codexbar.service
+    ;;
+  claude)
+    echo "==> Anthropic sign-in (seat A only)"
+    c claude setup-token
+    ;;
+  grok)
+    echo "==> Grok sign-in"
+    c grok login
+    ;;
+  lumo)
+    echo "==> Lumo sign-in"
+    c lumo login
+    ;;
+  key)
+    prov="${2:?provider}"; label="${3:-}"
+    # --label is only honoured for zai on this CLI version; elsewhere it errors.
+    args=(config set-api-key --provider "$prov" --stdin)
+    [ -n "$label" ] && [ "$prov" = zai ] && args+=(--label "$label")
+    ct codexbar "${args[@]}"
+    ;;
+  cookie)
+    prov="${2:?provider}"; label="${3:-}"
+    ct codexbar config set-cookie --provider "$prov" --stdin
+    ;;
+  status)
+    ct codexbar config dump
+    ;;
+  *)
+    sed -n '2,11p' "$0"
+    exit 2
+    ;;
+esac

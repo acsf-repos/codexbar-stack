@@ -1,0 +1,6 @@
+[Unit]
+Description=CodexBar quota threshold check
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/codexbar-stack/codexbar-notify.sh

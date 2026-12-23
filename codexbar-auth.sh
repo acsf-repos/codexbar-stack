@@ -77,9 +77,9 @@ case "${1:-}" in
       # the provider's main key. set-api-key cannot express this.
       tok=$(cat)
       [ -n "$tok" ] || { echo "no key on stdin" >&2; exit 1; }
-      printf '%s' "$tok" | ct python3 - "$prov" "$label" <<'PY'
+      ct python3 - "$prov" "$label" "$tok" <<'PY'
 import json, os, sys, time, uuid
-prov, label = sys.argv[1], sys.argv[2]
+prov, label, tok = sys.argv[1], sys.argv[2], sys.argv[3]
 path = "/home/codexbar/.config/codexbar/config.json"
 c = json.load(open(path))
 e = next(x for x in c["providers"] if x["id"] == prov)
@@ -88,7 +88,7 @@ ta.setdefault("accounts", [])
 ta["accounts"].append({
     "id": str(uuid.uuid4()),
     "label": label,
-    "token": sys.stdin.read().strip(),
+    "token": tok,
     "addedAt": int(time.time()),
 })
 e["tokenAccounts"] = ta

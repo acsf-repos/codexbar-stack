@@ -81,17 +81,15 @@ ApplicationWindow {
                     const c = (e.usage || {}).providerCost
                     if (!c || !c.currencyCode) continue
                     const bal = typeof c.balance === "number" ? c.balance : null
-                    if (bal === null && typeof c.used !== "number") continue
+                    if (bal === null) continue
                     const names = { openai: "OpenAI", codex: "Codex", anthropic: "Anthropic",
                                     claudeplatform: "Claude Platform", venice: "Venice", mistral: "Mistral",
                                     grok: "Grok", perplexity: "Perplexity" }
                     const prov = names[e.provider] || (e.provider || "?")
                     rows.push({
                         who: prov + " · " + (e.account || "account"),
-                        amount: bal !== null
-                            ? bal.toFixed(2) + " " + c.currencyCode + " left"
-                            : c.used.toFixed(2) + " " + c.currencyCode + " spent",
-                        period: bal !== null ? "" : (c.period || "")
+                        amount: bal.toFixed(2) + " " + c.currencyCode + " left",
+                        period: ""
                     })
                 }
             } catch (err) { console.error("spend: " + err) }

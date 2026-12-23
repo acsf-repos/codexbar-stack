@@ -68,11 +68,8 @@ separate as a token account. If the dashboard shows one OpenAI card, that is why
 ## Known limits
 
 - **No tray, no Quick View, no Settings UI.** Config is CLI-only, by design.
-- The served dashboard has no widgets for org-level spend, so API-key providers (OpenAI
-  orgs, Venice balance) render as empty cards. The window's **Spend** strip fills that
-  gap from the unauthenticated loopback `/usage` endpoint; toggle it with the button.
-- OpenAI cards stay enabled but render empty: they are the labels the strip keys off. Do not
-  disable the provider, or the spend rows disappear too.
+- The served dashboard cannot draw API balances, so the window carries a **Spend** strip fed
+  by loopback `/usage`. It shows balance rows only — spend totals are filtered out.
 - API balances for OpenAI orgs come from a browser session token, because every API key
   type is refused (`sk-admin-` gets org usage, `sk-svcacct-` and `at-` get neither). Put
   `label<TAB>sess-...<TAB>org-...` lines in `~/.local/share/codexbar-stack/openai-orgs.tsv`

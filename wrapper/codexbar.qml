@@ -54,6 +54,7 @@ ApplicationWindow {
     Component.onCompleted: {
         win.token = readToken()
         view.url = win.base
+        loadSpend()
     }
 
     WebEngineProfile {
@@ -61,20 +62,88 @@ ApplicationWindow {
         offTheRecord: true
     }
 
-    header: ToolBar {
-        RowLayout {
-            anchors.fill: parent
-            spacing: 4
-            ToolButton {
-                text: "Reload"
-                onClicked: view.reload()
-            }
+    property var spendRows: []
+    property bool spendOpen: true
+
+    function loadSpend() {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            const rows = []
+            try {
+                const data = JSON.parse(xhr.responseText)
+                for (const e of data) {
+                    const c = (e.usage || {}).providerCost
+                    if (!c || typeof c.used !== "number" || !c.currencyCode) continue
+                    const names = { openai: "OpenAI", codex: "Codex", anthropic: "Anthropic",
+                                    claudeplatform: "Claude Platform", venice: "Venice", mistral: "Mistral",
+                                    grok: "Grok", perplexity: "Perplexity" }
+                    const prov = names[e.provider] || (e.provider || "?")
+                    rows.push({ who: prov + " · " + (e.account || "account"),
+                                amount: c.used.toFixed(2) + " " + c.currencyCode,
+                                period: c.period || "" })
+                }
+            } catch (err) { console.error("spend: " + err) }
+            win.spendRows = rows
+        }
+        xhr.open("GET", win.base + "usage")
+        xhr.send()
+    }
+
+    header: ColumnLayout {
+        spacing: 0
+        ToolBar {
+            Layout.fillWidth: true
+            RowLayout {
+                anchors.fill: parent
+                spacing: 4
+                ToolButton {
+                    text: "Reload"
+                    onClicked: { view.reload(); if (win.spendOpen) win.loadSpend() }
+                }
+                ToolButton {
+                    text: win.spendOpen ? "Hide spend" : "Spend"
+                    checkable: true
+                    checked: win.spendOpen
+                    onClicked: { win.spendOpen = !win.spendOpen; if (win.spendOpen) win.loadSpend() }
+                }
             Item { Layout.fillWidth: true }
-            BusyIndicator {
-                running: view.loading
-                visible: view.loading
-                implicitWidth: 28
-                implicitHeight: 28
+                BusyIndicator {
+                    running: view.loading
+                    visible: view.loading
+                    implicitWidth: 28
+                    implicitHeight: 28
+                }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: win.spendOpen ? spendCol.implicitHeight + 12 : 0
+            visible: win.spendOpen
+            color: palette.alternateBase
+            Column {
+                id: spendCol
+                x: 6
+                y: 6
+                width: parent.width - 12
+                spacing: 2
+                Text {
+                    visible: win.spendRows.length === 0
+                    text: "No spend data reported yet."
+                    font.pixelSize: 12
+                    opacity: 0.7
+                }
+                Repeater {
+                    model: win.spendRows
+                    delegate: Text {
+                        width: spendCol.width
+                        elide: Text.ElideRight
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        text: modelData.who + " — " + modelData.amount
+                              + (modelData.period ? " (" + modelData.period + ")" : "")
+                    }
+                }
             }
         }
     }
@@ -98,6 +167,7 @@ ApplicationWindow {
             if (s !== "" && s.indexOf(win.base) !== 0) {
                 Qt.openUrlExternally(s)
                 view.url = win.base
+        loadSpend()
             }
         }
     }

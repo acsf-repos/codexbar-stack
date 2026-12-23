@@ -68,6 +68,9 @@ separate as a token account. If the dashboard shows one OpenAI card, that is why
 ## Known limits
 
 - **No tray, no Quick View, no Settings UI.** Config is CLI-only, by design.
+- The served dashboard has no widgets for org-level spend, so API-key providers (OpenAI
+  orgs, Venice balance) render as empty cards. The window's **Spend** strip fills that
+  gap from the unauthenticated loopback `/usage` endpoint; toggle it with the button.
 - **Sign out** in the page clears the injected token; relaunch `codexbar-ui`.
 - Cookies sit in the config inside the volume. `claudeplatform` and `mistral` have
   no durable alternative; `venice` uses the Admin key because its Clerk cookie

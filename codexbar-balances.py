@@ -40,22 +40,33 @@ def perplexity(cfg):
     ck = p.get("cookieHeader") or ""
     if not ck:
         return None
+    # Cloudflare rejects the full browser cookie jar from curl; the session token
+    # alone passes. Keep the stored header but send only that pair.
+    m = re.search(r"__Secure-next-auth\.session-token=[^;\s]+", ck)
+    if not m:
+        return ("Perplexity", "no session token")
     headers = {
-        "Cookie": ck, "User-Agent": UA, "Accept": "*/*",
-        "Accept-Language": "en-US,en;q=0.5", "Referer": "https://www.perplexity.ai/account/usage",
+        "Cookie": m.group(0), "User-Agent": UA, "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.5", "Referer": "https://www.perplexity.ai/",
         "Origin": "https://www.perplexity.ai", "Sec-Fetch-Dest": "empty",
         "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin",
     }
     try:
-        status, body = get("https://www.perplexity.ai/rest/billing/credits"
+        status, body = get("https://www.perplexity.ai/rest/billing/quota"
                            "?version=2.18&source=default", headers)
     except urllib.error.HTTPError as e:
         return ("Perplexity", "HTTP %d" % e.code)
     if status != 200:
         return ("Perplexity", "HTTP %d" % status)
     d = json.loads(body)
-    cents = sum(g.get("remaining_cents", 0) or 0 for g in d.get("credit_grants", []))
-    return ("Perplexity", "%.2f USD left" % (cents / 100.0))
+    used = d.get("percent_used")
+    if not isinstance(used, (int, float)):
+        return ("Perplexity", "no quota reported")
+    left = max(0.0, 100.0 - float(used))
+    reset = (d.get("reset_date") or "")[:10]
+    who = "Perplexity"
+    tail = (" · resets " + reset) if reset else ""
+    return (who, "%.0f%% weekly left%s" % (left, tail))
 
 
 def venice(cfg):

@@ -1,5 +1,8 @@
 # CodexBar stack (containerized backend, host-side window)
 
+Lives at `~/Projects/openchamber/codexbar-stack`; the workstation knowledge base
+(`~/Projects/openchamber/local-workstation`) only references it in its logs.
+
 Provider quota and API-spend dashboard with every provider CLI inside a rootless
 Podman container. The host runs only: this directory's scripts, the systemd user
 unit, and a Qt WebEngine window pointed at `127.0.0.1:8080`.

@@ -6,7 +6,9 @@ Serves GET /balances.json on 127.0.0.1:8099 with rows:
 Credentials are read from the container config; nothing leaves the host except
 the upstream calls themselves.
 """
+import base64
 import json
+import os
 import re
 import subprocess
 import threading
@@ -70,24 +72,42 @@ def perplexity(cfg):
 
 
 def venice(cfg):
-    p = cfg.get("venice") or {}
-    key = p.get("apiKey") or ""
-    if not key:
-        return ("Venice", "no key")
+    """Plan credits only. Clerk JWTs live 60s, so mint one per request."""
+    path = os.path.expanduser("~/.local/share/codexbar-stack/venice.session")
     try:
-        status, body = get("https://api.venice.ai/api/v1/billing/balance",
-                           {"Authorization": "Bearer " + key, "User-Agent": UA})
+        sess, cookie = open(path).read().split("\n", 1)
+        sess, cookie = sess.strip(), cookie.strip()
+    except Exception:
+        return ("Venice", "no session")
+    body = b"organization_id=&tab_state=visible"
+    req = urllib.request.Request(
+        "https://clerk.venice.ai/v1/client/sessions/" + sess +
+        "/tokens?__clerk_api_version=2026-11-18", data=body,
+        headers={"Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded",
+                 "User-Agent": UA, "Origin": "https://venice.ai",
+                 "Referer": "https://venice.ai/"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            jwt = json.loads(r.read())["jwt"]
+    except Exception:
+        return ("Venice", "token mint failed")
+    try:
+        status, raw = get("https://outerface.venice.ai/api/user/session",
+                          {"Authorization": "Bearer " + jwt, "User-Agent": UA,
+                           "Origin": "https://venice.ai"})
     except urllib.error.HTTPError as e:
         return ("Venice", "HTTP %d" % e.code)
     if status != 200:
         return ("Venice", "HTTP %d" % status)
-    b = json.loads(body).get("balances") or {}
-    parts = []
-    if isinstance(b.get("usd"), (int, float)):
-        parts.append("%.2f USD" % b["usd"])
-    if isinstance(b.get("diem"), (int, float)):
-        parts.append("%.2f DIEM" % b["diem"])
-    return ("Venice", (" + ".join(parts) or "0.00 USD") + " left")
+    claims = json.loads(raw).get("token", "").split(".")
+    if len(claims) < 2:
+        return ("Venice", "unreadable")
+    pad = claims[1] + "=" * (-len(claims[1]) % 4)
+    c = json.loads(base64.urlsafe_b64decode(pad))
+    credits = c.get("bundledCredits")
+    if not isinstance(credits, (int, float)):
+        return ("Venice", "no plan credits")
+    return ("Venice", "{:,} credits left".format(int(credits)))
 
 
 def grok(cfg):

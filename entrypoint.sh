@@ -10,5 +10,5 @@ exec codexbar serve \
   --host 127.0.0.1 \
   --port 8080 \
   --all-accounts \
-  --identity redacted \
+  --identity full \
   --refresh-interval 300

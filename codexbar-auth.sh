@@ -1,7 +1,8 @@
 #!/bin/bash
 # Credential entry. Every secret arrives on stdin, never in argv.
 #   codexbar-auth codex premium|standard|personal   ChatGPT OAuth into a dedicated home
-#   codexbar-auth claude                            Anthropic OAuth (seat A)
+#   codebar-auth claude                             Anthropic login
+#   codexbar-auth claude-token                      Anthropic long-lived token on stdin
 #   codexbar-auth grok                              Grok login
 #   codexbar-auth lumo                              Lumo file login (optional)
 #   codexbar-auth key <provider> <label>            API key on stdin
@@ -48,8 +49,18 @@ case "${1:-}" in
     systemctl --user restart codexbar.service
     ;;
   claude)
-    echo "==> Anthropic sign-in (seat A only)"
-    c claude setup-token
+    echo "==> Anthropic sign-in: finish /login in the CLI, or pipe a token into 'claude-token'"
+    c claude
+    ;;
+  claude-token)
+    tok=$(cat)
+    [ -n "$tok" ] || { echo "no token on stdin" >&2; exit 1; }
+    state="${XDG_DATA_HOME:-$HOME/.local/share}/codexbar-stack"
+    umask 077
+    printf 'CLAUDE_OAUTH_TOKEN=%s\n' "$tok" > "$state/claude.env"
+    chmod 0600 "$state/claude.env"
+    systemctl --user restart codexbar.service
+    echo "stored CLAUDE_OAUTH_TOKEN and restarted"
     ;;
   grok)
     echo "==> Grok sign-in"

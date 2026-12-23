@@ -106,7 +106,9 @@ def grok(cfg):
     u = d.get("usage") or {}
     for w in (u.get("primary"), u.get("secondary")):
         if w and isinstance(w.get("usedPercent"), (int, float)):
-            return ("Grok", "%.0f%% weekly left" % (100 - w["usedPercent"]))
+            reset = (w.get("resetsAt") or "")[:10]
+            tail = (" · resets " + reset) if reset else ""
+            return ("Grok", "%.0f%% weekly left%s" % (100 - w["usedPercent"], tail))
     return None
 
 

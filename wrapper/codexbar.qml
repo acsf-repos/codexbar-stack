@@ -53,7 +53,10 @@ ApplicationWindow {
 
     Component.onCompleted: {
         win.token = readToken()
+        win.orgsArg = Qt.application.arguments.length > 2
+            ? Qt.application.arguments[Qt.application.arguments.length - 1] : ""
         view.url = win.base
+        loadBalances()
         loadSpend()
     }
 
@@ -62,6 +65,8 @@ ApplicationWindow {
         offTheRecord: true
     }
 
+    property string orgsArg: ""
+    property var balanceRows: []
     property var spendRows: []
     property bool spendOpen: true
 
@@ -96,6 +101,38 @@ ApplicationWindow {
         xhr.send()
     }
 
+    function loadBalances() {
+        win.balanceRows = []
+        if (!win.orgsArg) return
+        for (const rec of win.orgsArg.split(";")) {
+            const f = rec.split("|")
+            if (f.length < 3) continue
+            const label = f[0], sess = f[1], org = f[2]
+            const xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                const row = { who: "OpenAI · " + label, amount: "", period: "" }
+                if (xhr.status === 200) {
+                    try {
+                        const b = JSON.parse(xhr.responseText)
+                        const avail = Number(b.total_available)
+                        if (isFinite(avail))
+                            row.amount = avail.toFixed(2) + " USD left"
+                    } catch (e) { row.amount = "unreadable" }
+                } else {
+                    row.amount = "HTTP " + xhr.status
+                }
+                const rows = win.balanceRows.slice()
+                rows.push(row)
+                win.balanceRows = rows
+            }
+            xhr.open("GET", "https://api.openai.com/v1/dashboard/billing/credit_grants")
+            xhr.setRequestHeader("Authorization", "Bearer " + sess)
+            xhr.setRequestHeader("openai-organization", org)
+            xhr.send()
+        }
+    }
+
     header: ColumnLayout {
         spacing: 0
         ToolBar {
@@ -111,7 +148,10 @@ ApplicationWindow {
                     text: win.spendOpen ? "Hide spend" : "Spend"
                     checkable: true
                     checked: win.spendOpen
-                    onClicked: { win.spendOpen = !win.spendOpen; if (win.spendOpen) win.loadSpend() }
+                    onClicked: {
+                        win.spendOpen = !win.spendOpen
+                        if (win.spendOpen) { win.loadBalances(); win.loadSpend() }
+                    }
                 }
             Item { Layout.fillWidth: true }
                 BusyIndicator {
@@ -138,6 +178,18 @@ ApplicationWindow {
                     text: "No spend data reported yet."
                     font.pixelSize: 12
                     opacity: 0.7
+                }
+                Repeater {
+                    model: win.balanceRows
+                    delegate: Text {
+                        width: spendCol.width
+                        elide: Text.ElideRight
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        font.bold: true
+                        text: modelData.who + " — " + modelData.amount
+                              + (modelData.period ? " (" + modelData.period + ")" : "")
+                    }
                 }
                 Repeater {
                     model: win.spendRows
@@ -173,6 +225,7 @@ ApplicationWindow {
             if (s !== "" && s.indexOf(win.base) !== 0) {
                 Qt.openUrlExternally(s)
                 view.url = win.base
+        loadBalances()
         loadSpend()
             }
         }

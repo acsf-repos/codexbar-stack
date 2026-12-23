@@ -72,10 +72,36 @@ case "${1:-}" in
     ;;
   key)
     prov="${2:?provider}"; label="${3:-}"
-    # --label is only honoured for zai on this CLI version; elsewhere it errors.
-    args=(config set-api-key --provider "$prov" --stdin)
-    [ -n "$label" ] && [ "$prov" = zai ] && args+=(--label "$label")
-    ct codexbar "${args[@]}"
+    if [ -n "$label" ]; then
+      # A labelled key becomes an extra token account, so it does not overwrite
+      # the provider's main key. set-api-key cannot express this.
+      tok=$(cat)
+      [ -n "$tok" ] || { echo "no key on stdin" >&2; exit 1; }
+      printf '%s' "$tok" | ct python3 - "$prov" "$label" <<'PY'
+import json, os, sys, time, uuid
+prov, label = sys.argv[1], sys.argv[2]
+path = "/home/codexbar/.config/codexbar/config.json"
+c = json.load(open(path))
+e = next(x for x in c["providers"] if x["id"] == prov)
+ta = e.get("tokenAccounts") or {"version": 1, "activeIndex": 0, "accounts": []}
+ta.setdefault("accounts", [])
+ta["accounts"].append({
+    "id": str(uuid.uuid4()),
+    "label": label,
+    "token": sys.stdin.read().strip(),
+    "addedAt": int(time.time()),
+})
+e["tokenAccounts"] = ta
+tmp = path + ".tmp"
+json.dump(c, open(tmp, "w"), indent=2)
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+print("added token account " + repr(label) + " for " + prov)
+PY
+      systemctl --user restart codexbar.service
+    else
+      ct codexbar config set-api-key --provider "$prov" --stdin
+    fi
     ;;
   cookie)
     prov="${2:?provider}"; label="${3:-}"

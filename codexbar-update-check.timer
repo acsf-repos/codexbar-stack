@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly check for newer releases of the CodexBar stack pins
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=1h
+Unit=codexbar-update-check.service
+
+[Install]
+WantedBy=timers.target

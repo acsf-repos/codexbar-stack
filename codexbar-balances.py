@@ -211,11 +211,23 @@ def align_lines(rows):
 
 
 UPSTREAM = "http://127.0.0.1:8080"
-CLAUDE_SEAT_NAMES = {
-    "admin@example.com": "Anthropic Teams (admin)",
-    "randersen@example.com": "Anthropic Teams (randersen)",
-}
-LABEL_FILE = os.path.expanduser("~/.local/share/codexbar-stack/labels.tsv")
+STATE = os.path.expanduser("~/.local/share/codexbar-stack")
+LABEL_FILE = os.path.join(STATE, "labels.tsv")
+SEAT_FILE = os.path.join(STATE, "claude-seats.tsv")
+
+
+def claude_seat_names():
+    """email<TAB>card title, kept outside the repo so no emails ship with it."""
+    out = {}
+    try:
+        for line in open(SEAT_FILE):
+            if "\t" in line:
+                k, v = line.rstrip("\n").split("\t", 1)
+                if k and v:
+                    out[k] = v
+    except Exception:
+        pass
+    return out
 
 
 def label_map(column=1):
@@ -250,8 +262,8 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
                 if p.get("id") == "mistral" and isinstance(p.get("display"), dict):
                     p["display"]["sortKey"] = 30
                 if p.get("id") == "codex":
-                    pref = ["anold@example.com", "randersen@example.com",
-                            "admin@example.org"]
+                    # Card order follows the row order of labels.tsv.
+                    pref = [k for k in label_map(1) if "@" in k]
                     acc = p.get("accounts") or []
                     acc.sort(key=lambda a: pref.index((a.get("identity") or {}).get("accountEmail")
                                                       or a.get("label"))
@@ -265,7 +277,7 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
                 if p.get("id") == "claude":
                     for a in p.get("accounts") or []:
                         email = (a.get("identity") or {}).get("accountEmail") or a.get("label") or ""
-                        name = CLAUDE_SEAT_NAMES.get(email)
+                        name = claude_seat_names().get(email)
                         if name:
                             a["label"] = name
                             if isinstance(a.get("identity"), dict):

@@ -1,0 +1,6 @@
+[Unit]
+Description=Check pinned CodexBar stack pieces for newer releases
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/codexbar-stack/codexbar-update-check.sh

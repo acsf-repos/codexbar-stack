@@ -231,7 +231,7 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
             d = json.loads(text)
             for p in d.get("providers", []):
                 # the "Codex local spend" card has nothing to scan in the container
-                if p.get("id") == "codex":
+                if p.get("id") in ("codex", "claude"):
                     p["cost"] = None
                 # Claude accounts share an email domain with Codex seats, so the
                 # flat text map would mislabel them; name them structurally first.

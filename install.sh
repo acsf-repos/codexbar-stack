@@ -87,7 +87,7 @@ EOF
 update-desktop-database "$deskdir" 2>/dev/null || true
 
 echo "==> start"
-systemctl --user enable --now codexbar-notify.timer
+# codexbar-notify.timer is installed but left disabled by default (blank-popup incident)
 systemctl --user enable --now codexbar-balances.service
 systemctl --user enable --now codexbar-claude-refresh.timer
 systemctl --user enable --now codexbar-update-check.timer

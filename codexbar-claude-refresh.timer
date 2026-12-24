@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the Claude Code OAuth token every 3 hours
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=3h
+AccuracySec=1min
+Persistent=true
+Unit=codexbar-claude-refresh.service
+
+[Install]
+WantedBy=timers.target

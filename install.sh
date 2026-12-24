@@ -41,6 +41,7 @@ install -m 0644 wrapper/codexbar.qml "$state/codexbar.qml"
 install -m 0755 codexbar-auth.sh "$state/codexbar-auth"
 install -m 0755 codexbar-notify.sh "$state/codexbar-notify.sh"
 install -m 0755 codexbar-balances.py "$state/codexbar-balances.py"
+install -m 0755 codexbar-claude-refresh.sh "$state/codexbar-claude-refresh.sh"
 install -m 0755 backup.sh "$state/backup"
 install -m 0755 restore.sh "$state/restore"
 
@@ -50,6 +51,8 @@ install -m 0644 codexbar.container "$unitdir/codexbar.container"
 install -m 0644 codexbar-notify.service "$userunits/codexbar-notify.service"
 install -m 0644 codexbar-notify.timer "$userunits/codexbar-notify.timer"
 install -m 0644 codexbar-balances.service "$userunits/codexbar-balances.service"
+install -m 0644 codexbar-claude-refresh.service "$userunits/codexbar-claude-refresh.service"
+install -m 0644 codexbar-claude-refresh.timer "$userunits/codexbar-claude-refresh.timer"
 systemctl --user daemon-reload
 
 echo "==> volume"
@@ -71,6 +74,7 @@ update-desktop-database "$deskdir" 2>/dev/null || true
 echo "==> start"
 systemctl --user enable --now codexbar-notify.timer
 systemctl --user enable --now codexbar-balances.service
+systemctl --user enable --now codexbar-claude-refresh.timer
 systemctl --user restart codexbar.service
 
 for _ in $(seq 1 60); do

@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh the Claude Code OAuth token in the container
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/codexbar-stack/codexbar-claude-refresh.sh

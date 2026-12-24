@@ -2,7 +2,9 @@
 # Credential entry. Every secret arrives on stdin, never in argv.
 #   codexbar-auth codex premium|standard|personal   ChatGPT OAuth into a dedicated home
 #   codebar-auth claude                             Anthropic login
-#   codexbar-auth claude-token                      Anthropic long-lived token on stdin
+#   codexbar-auth claude-add                         Add another Claude seat via cswap
+#   codexbar-auth claude-list                        List cswap slots
+#   codexbar-auth claude-token                       Anthropic long-lived token on stdin
 #   codexbar-auth grok                              Grok login
 #   codexbar-auth lumo                              Lumo file login (optional)
 #   codexbar-auth key <provider> <label>            API key on stdin
@@ -51,6 +53,13 @@ case "${1:-}" in
   claude)
     echo "==> Anthropic sign-in: finish /login in the CLI, or pipe a token into 'claude-token'"
     c claude
+    ;;
+  claude-add)
+    echo "==> Other Claude seat: finish the sign-in in the browser (keep the existing seat active)"
+    c cswap login
+    ;;
+  claude-list)
+    ct cswap list
     ;;
   claude-token)
     tok=$(cat)

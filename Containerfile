@@ -4,11 +4,12 @@ FROM registry.fedoraproject.org/fedora:45
 ARG CODEX_CLI_VERSION=0.180.0
 ARG CLAUDE_CLI_VERSION=2.1.357
 ARG GROK_CLI_VERSION=2.0.25
+ARG CSWAP_VERSION=1.7.0
 # grok's published feed, pinned; see pins.env
 
 # libcurl is CodexBar's Linux HTTP transport; the rest are the provider runtimes.
 RUN dnf -y --setopt=install_weak_deps=False install \
-      nodejs22 nodejs22-npm libcurl libcurl-devel ca-certificates python3 zstd \
+      nodejs22 nodejs22-npm libcurl libcurl-devel ca-certificates python3 python3-pip zstd \
  && dnf -y clean all \
  && rm -rf /var/cache/dnf
 
@@ -20,6 +21,11 @@ RUN set -eu; \
       npm install -g --no-fund --no-audit "$spec"; \
     done; \
     npm cache clean --force
+
+# claude-swap (cswap): multi-account Claude Code switcher, pinned from PyPI.
+RUN set -eu; \
+    python3 -m pip install --no-cache-dir --break-system-packages "claude-swap==${CSWAP_VERSION}"; \
+    command -v cswap
 
 # Grok Build CLI from xAI's public feed (checksum-verified by its own installer).
 RUN set -eu; \

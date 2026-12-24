@@ -170,9 +170,20 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
     if not any(t in ctype for t in ("text/html", "application/json", "text/javascript")):
         return body
     text = body.decode("utf-8", "replace")
-    col = 2 if path.split("?")[0].rstrip("/") == "/usage" else 1
+    route = path.split("?")[0].rstrip("/")
+    col = 2 if route == "/usage" else 1
     for k, v in label_map(col).items():
         text = text.replace(k, v)
+    if route == "/dashboard/v1/snapshot" and "application/json" in ctype:
+        try:
+            d = json.loads(text)
+            for p in d.get("providers", []):
+                # the "Codex local spend" card has nothing to scan in the container
+                if p.get("id") == "codex":
+                    p["cost"] = None
+            text = json.dumps(d)
+        except Exception:
+            pass
     return text.encode()
 
 

@@ -70,7 +70,7 @@ separate as a token account. If the dashboard shows one OpenAI card, that is why
 - **No tray, no Quick View, no Settings UI.** Config is CLI-only, by design.
 - The served dashboard cannot draw API balances, so the window carries a **Spend** strip fed
   by loopback `/usage` and a local balances feed (`codexbar-balances.service`, port 8099).
-  It shows balance rows only — spend totals are filtered out.
+  It shows balances only, in three sections: API Reserves, Subscription Usage Credits, Miscellaneous Additional Credits.
 - Card titles, strip rows and provider names come from the proxy's rewrite tables:
   `labels.tsv` (email, card title, strip row) and `openai-orgs.tsv`.
 - `venice` needs `~/.local/share/codexbar-stack/venice.session`: line 1 the Clerk session

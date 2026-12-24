@@ -66,9 +66,9 @@ def perplexity(cfg):
         return ("Perplexity", "no quota reported")
     left = max(0.0, 100.0 - float(used))
     reset = (d.get("reset_date") or "")[:10]
-    who = "Perplexity Pro Education Subscription"
-    tail = (" · resets " + reset) if reset else ""
-    return (who, "%.0f%% weekly left%s" % (left, tail))
+    who = "Perplexity Subscription - Edu Pro Tier"
+    tail = (" - Resets " + reset) if reset else ""
+    return (who, "%.0f%% Weekly Left%s" % (left, tail))
 
 
 def venice(cfg):
@@ -107,45 +107,95 @@ def venice(cfg):
     credits = c.get("bundledCredits")
     if not isinstance(credits, (int, float)):
         return ("Venice", "no plan credits")
-    return ("Venice AI Max Subscription", "{:,} credits left".format(int(credits)))
+    return ("Venice.AI Subscription - Max Tier", "{:,} Credits Remaining".format(int(credits)))
 
 
 def grok(cfg):
     p = cfg.get("grok") or {}
-    if not p.get("enabled", True):
-        return None
     try:
         out = subprocess.run(["podman", "exec", "codexbar", "codexbar", "usage",
                               "--provider", "grok", "--json"],
                              capture_output=True, timeout=90)
         d = json.loads(out.stdout)[0]
     except Exception:
-        return ("Grok", "unavailable")
+        return None
     if d.get("error"):
-        return ("Grok", d["error"].get("message", "error")[:40])
+        return None
     u = d.get("usage") or {}
     for w in (u.get("primary"), u.get("secondary")):
         if w and isinstance(w.get("usedPercent"), (int, float)):
             reset = (w.get("resetsAt") or "")[:10]
-            tail = (" · resets " + reset) if reset else ""
-            return ("Grok", "%.0f%% weekly left%s" % (100 - w["usedPercent"], tail))
+            tail = (" - Resets " + reset) if reset else ""
+            return ("Grok Subscription - Free Tier", "%.0f%% Weekly Left%s" % (100 - w["usedPercent"], tail))
     return None
 
 
+def usage_entries():
+    try:
+        status, body = get("http://127.0.0.1:8080/usage", {"User-Agent": UA})
+        return json.loads(body)
+    except Exception:
+        return []
+
+
+def openai_balances():
+    out = []
+    path = os.path.expanduser("~/.local/share/codexbar-stack/openai-orgs.tsv")
+    try:
+        lines = [l.rstrip("\n").split("\t") for l in open(path) if "\t" in l]
+    except Exception:
+        return out
+    for parts in lines:
+        if len(parts) < 3:
+            continue
+        label, sess, org = parts[0], parts[1], parts[2]
+        try:
+            status, body = get("https://api.openai.com/v1/dashboard/billing/credit_grants",
+                               {"Authorization": "Bearer " + sess,
+                                "openai-organization": org, "User-Agent": UA})
+            if status == 200:
+                avail = float(json.loads(body).get("total_available"))
+                out.append({"who": label, "amount": "$%.2f Remaining" % avail})
+            else:
+                out.append({"who": label, "amount": "HTTP %d" % status})
+        except urllib.error.HTTPError as e:
+            out.append({"who": label, "amount": "$%.2f Remaining" % 0 if False else "HTTP %d" % e.code})
+        except Exception:
+            out.append({"who": label, "amount": "unavailable"})
+    return out
+
+
 def build():
-    rows = []
+    api, subs, misc = [], [], []
     try:
         cfg = config()
     except Exception:
-        return rows
-    for fn in (perplexity, venice, grok):
+        cfg = {}
+    api.extend(openai_balances())
+    for e in usage_entries():
+        u = e.get("usage") or {}
+        pc = u.get("providerCost") or {}
+        bal = pc.get("balance")
+        if e.get("provider") == "claudeplatform" and isinstance(bal, (int, float)):
+            api.append({"who": "Anthropic API - Business Org - Adams Agents",
+                        "amount": "$%.2f Remaining" % bal})
+        if e.get("provider") == "codex" and isinstance(bal, (int, float)):
+            email = e.get("account") or ""
+            name = label_map(2).get(email, email)
+            if name:
+                misc.append({"who": name, "amount": "%.0f Credits Remaining" % bal})
+    for fn in (venice, perplexity, grok):
         try:
             r = fn(cfg)
         except Exception:
             r = None
         if r:
-            rows.append({"who": r[0], "amount": r[1]})
-    return rows
+            subs.append({"who": r[0], "amount": r[1]})
+    return [
+        {"title": "API Reserves", "rows": api},
+        {"title": "Subscription Usage Credits", "rows": subs},
+        {"title": "Miscellaneous Additional Credits", "rows": misc},
+    ]
 
 
 UPSTREAM = "http://127.0.0.1:8080"

@@ -39,6 +39,13 @@ for f in labels.tsv claude-seats.tsv openai-orgs.tsv; do [ -e "$state/$f" ] || i
 echo "==> assets"
 install -m 0755 wrapper/codexbar-ui.sh "$state/codexbar-ui"
 install -m 0644 wrapper/codexbar.qml "$state/codexbar.qml"
+install -m 0644 wrapper/icon.svg "$state/icon.svg"
+if command -v qmake6 >/dev/null && command -v make >/dev/null; then
+  proj="$PWD"
+  bdir=$(mktemp -d); trap 'rm -rf "$bdir"' EXIT
+  ( cd "$bdir" && qmake6 "$proj/wrapper/codexbar-ui.pro" >/dev/null && make -j4 >/dev/null )
+  install -m 0755 "$bdir/codexbar-ui-bin" "$state/codexbar-ui-bin"
+fi
 install -m 0755 codexbar-auth.sh "$state/codexbar-auth"
 install -m 0755 codexbar-notify.sh "$state/codexbar-notify.sh"
 install -m 0755 codexbar-balances.py "$state/codexbar-balances.py"
@@ -49,7 +56,9 @@ install -m 0755 backup.sh "$state/backup"
 install -m 0755 restore.sh "$state/restore"
 
 echo "==> units"
-install -d -m 0755 "$unitdir" "$deskdir" "$userunits"
+install -d -m 0755 "$unitdir" "$deskdir" "$userunits" "$HOME/.local/share/icons/hicolor/scalable/apps"
+install -m 0644 wrapper/icon.svg "$HOME/.local/share/icons/hicolor/scalable/apps/codexbar.svg"
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t -f "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 install -m 0644 codexbar.container "$unitdir/codexbar.container"
 install -m 0644 codexbar-notify.service "$userunits/codexbar-notify.service"
 install -m 0644 codexbar-notify.timer "$userunits/codexbar-notify.timer"
@@ -70,7 +79,8 @@ Type=Application
 Name=CodexBar
 Comment=Provider quota dashboard (containerized backend)
 Exec=$state/codexbar-ui
-Icon=utilities-system-monitor
+Icon=codexbar
+StartupWMClass=com.steipete.CodexBar
 Terminal=false
 Categories=Utility;Monitor;
 EOF

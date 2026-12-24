@@ -24,6 +24,10 @@ for _ in $(seq 1 40); do
     if [ -r "$state/labels.tsv" ]; then
       labels=$(awk -F'\t' 'NF>=2 {printf "%s|%s;", $1, $2}' "$state/labels.tsv")
     fi
+    export CODEXBAR_ICON="$state/icon.svg"
+    if [ -x "$state/codexbar-ui-bin" ]; then
+      exec "$state/codexbar-ui-bin" "$(dirname "$0")/codexbar.qml" "$token" "$(cat "$token")" "$orgs" "$labels"
+    fi
     exec "$qml" "$(dirname "$0")/codexbar.qml" "$token" "$(cat "$token")" "$orgs" "$labels"
   fi
   sleep 0.25

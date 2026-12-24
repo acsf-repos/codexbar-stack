@@ -66,7 +66,7 @@ def perplexity(cfg):
         return ("Perplexity", "no quota reported")
     left = max(0.0, 100.0 - float(used))
     reset = (d.get("reset_date") or "")[:10]
-    who = "Perplexity"
+    who = "Perplexity Pro Education Subscription"
     tail = (" · resets " + reset) if reset else ""
     return (who, "%.0f%% weekly left%s" % (left, tail))
 
@@ -107,7 +107,7 @@ def venice(cfg):
     credits = c.get("bundledCredits")
     if not isinstance(credits, (int, float)):
         return ("Venice", "no plan credits")
-    return ("Venice", "{:,} credits left".format(int(credits)))
+    return ("Venice AI Max Subscription", "{:,} credits left".format(int(credits)))
 
 
 def grok(cfg):
@@ -148,15 +148,53 @@ def build():
     return rows
 
 
+UPSTREAM = "http://127.0.0.1:8080"
+LABEL_FILE = os.path.expanduser("~/.local/share/codexbar-stack/labels.tsv")
+
+
+def label_map(column=1):
+    """column 1 = card title, 2 = strip row (used for /usage responses)."""
+    out = {}
+    try:
+        for line in open(LABEL_FILE):
+            if "\t" in line:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) > column and parts[column]:
+                    out[parts[0]] = parts[column]
+    except Exception:
+        pass
+    return out
+
+
+def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
+    if not any(t in ctype for t in ("text/html", "application/json", "text/javascript")):
+        return body
+    text = body.decode("utf-8", "replace")
+    col = 2 if path.split("?")[0].rstrip("/") == "/usage" else 1
+    for k, v in label_map(col).items():
+        text = text.replace(k, v)
+    return text.encode()
+
+
 class Handler(BaseHTTPRequestHandler):
+    """Serves /balances.json; proxies everything else to the codexbar server
+    and rewrites account labels so cards read the friendly names."""
+
     def log_message(self, *a):
         pass
 
     def do_GET(self):
-        if self.path.split("?")[0] != "/balances.json":
-            self.send_response(404)
-            self.end_headers()
-            return
+        if self.path.split("?")[0] == "/balances.json":
+            return self.balances()
+        self.forward("GET")
+
+    def do_HEAD(self):
+        self.forward("HEAD")
+
+    def do_POST(self):
+        self.forward("POST")
+
+    def balances(self):
         with _lock:
             if time.time() - _cache["at"] > CACHE_TTL:
                 _cache["body"] = json.dumps(build()).encode()
@@ -167,6 +205,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def forward(self, method):
+        length = int(self.headers.get("Content-Length") or 0)
+        payload = self.rfile.read(length) if length else None
+        req = urllib.request.Request(UPSTREAM + self.path, data=payload, method=method)
+        for h, v in self.headers.items():
+            if h.lower() not in ("host", "content-length", "connection"):
+                req.add_header(h, v)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body, status, ctype, hdrs = r.read(), r.status, r.headers.get("Content-Type", ""), r.headers
+        except urllib.error.HTTPError as e:
+            body, status, ctype, hdrs = e.read(), e.code, e.headers.get("Content-Type", ""), e.headers
+        body = rewrite(body, ctype, self.path)
+        self.send_response(status)
+        for h, v in hdrs.items():
+            if h.lower() not in ("content-length", "transfer-encoding", "content-encoding", "connection"):
+                self.send_header(h, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if method != "HEAD" and body:
+            self.wfile.write(body)
 
 
 if __name__ == "__main__":

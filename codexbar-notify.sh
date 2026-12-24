@@ -45,8 +45,10 @@ os.makedirs(os.path.dirname(state_path), exist_ok=True)
 tmp = state_path + ".tmp"
 json.dump(state, open(tmp, "w"))
 os.replace(tmp, state_path)
-print("\n".join(out))
+if out:
+    print("\n".join(out))
 PY
+  [ -n "${remaining:-}" ] || continue
   notify-send -a CodexBar -u normal "CodexBar: ${remaining}% left" \
     "$prov — $label" || true
 done

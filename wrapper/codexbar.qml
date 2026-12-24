@@ -4,11 +4,9 @@ import QtQuick.Layouts
 import QtWebEngine
 
 // CodexBar dashboard shell.
-//   argv[1] = path to the 0600 dashboard token (preferred)
-//   argv[2] = token value, optional fallback
-// The token is written into the page's localStorage after the first load, then
-// the page is reloaded so its own bootstrap finds it. Profile is off the record,
-// so nothing persists on disk.
+//   argv extras (order): token path, token value, orgs blob, labels blob
+// The token is seeded into the page once, then reloaded so the page's own
+// bootstrap finds it. Profile is off the record: nothing persists on disk.
 ApplicationWindow {
     id: win
     width: 960
@@ -16,15 +14,20 @@ ApplicationWindow {
     minimumWidth: 520
     minimumHeight: 360
     visible: true
-    title: "CodexBar"
+    title: view.title !== "" ? "[" + view.title + "]" : "CodexBar"
     color: palette.window
 
     property string token: ""
+    property string orgsArg: ""
+    property string labelsArg: ""
     property bool seeded: false
-    readonly property string base: "http://127.0.0.1:8080/"
+    property int relabelRuns: 0
+    property var spendRows: []
+    property var balanceRows: []
+    property bool spendOpen: true
+    readonly property string base: "http://127.0.0.1:8099/"
 
-    // qml injects its own script path(s) into argv, so drop .qml entries and
-    // use whatever remains: first the token path, then an optional value.
+    // qml injects its own script path(s) into argv, so drop .qml entries.
     function extraArgs() {
         return Qt.application.arguments.slice(1).filter(function(a) {
             return !a.endsWith(".qml")
@@ -34,8 +37,9 @@ ApplicationWindow {
     function readToken() {
         const extra = extraArgs()
         const p = extra.length > 0 ? extra[0] : ""
-        if (p !== "" && p.indexOf("/") !== -1) {
-            // Path form: try the file, fall through to a value argument.
+        if (p !== "" && p.indexOf("/") === -1)
+            return p
+        if (p !== "") {
             try {
                 const xhr = new XMLHttpRequest()
                 xhr.open("GET", "file://" + p, false)
@@ -48,55 +52,49 @@ ApplicationWindow {
             }
             return extra.length > 1 ? extra[1] : ""
         }
-        return p
+        return ""
     }
 
     Component.onCompleted: {
+        const extra = extraArgs()
         win.token = readToken()
-        win.orgsArg = Qt.application.arguments.length > 2
-            ? Qt.application.arguments[Qt.application.arguments.length - 1] : ""
+        win.orgsArg = extra.length > 2 ? extra[2] : ""
+        win.labelsArg = extra.length > 3 ? extra[3] : ""
         view.url = win.base
         loadBalances()
         loadSpend()
     }
 
+    // Provider and account titles are fixed by the binary; rewrite the text of
+    // matching headings. Runs a few times while the page settles.
+    function applyLabels() {
+        if (!win.labelsArg) return
+        const pairs = win.labelsArg.split(";").filter(function(r) { return r.indexOf("|") > 0 })
+        if (pairs.length === 0) return
+        const map = {}
+        for (let i = 0; i < pairs.length; i++) {
+            const p = pairs[i].indexOf("|")
+            map[pairs[i].slice(0, p)] = pairs[i].slice(p + 1)
+        }
+        const js = "(function(){var m=" + JSON.stringify(map) +
+            ";var els=document.querySelectorAll('*'),n=0,c=0;" +
+            "for(;n<els.length;n++){var e=els[n];if(e.children.length)continue;" +
+            "var t=(e.textContent||'').trim();if(m[t]){e.textContent=m[t];c++}}return c;})()"
+        runJavaScript(js)
+        runJavaScript("document.title='n'+document.querySelectorAll('*').length")
+    }
+
+    Timer {
+        interval: 1200
+        repeat: true
+        running: win.relabelRuns < 4
+        onTriggered: { win.relabelRuns++; win.applyLabels() }
+    }
+
+    // Off the record: no cache, no cookies, no profile directory on disk.
     WebEngineProfile {
         id: webProfile
         offTheRecord: true
-    }
-
-    property string orgsArg: ""
-    property var balanceRows: []
-    property var spendRows: []
-    property bool spendOpen: true
-
-    function loadSpend() {
-        const xhr = new XMLHttpRequest()
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState !== XMLHttpRequest.DONE) return
-            const rows = []
-            try {
-                const data = JSON.parse(xhr.responseText)
-                for (const e of data) {
-                    const c = (e.usage || {}).providerCost
-                    if (!c || !c.currencyCode) continue
-                    const bal = typeof c.balance === "number" ? c.balance : null
-                    if (bal === null) continue
-                    const names = { openai: "OpenAI", codex: "Codex", anthropic: "Anthropic",
-                                    claudeplatform: "Claude Platform", venice: "Venice", mistral: "Mistral",
-                                    grok: "Grok", perplexity: "Perplexity" }
-                    const prov = names[e.provider] || (e.provider || "?")
-                    rows.push({
-                        who: prov + " · " + (e.account || "account"),
-                        amount: bal.toFixed(2) + " " + c.currencyCode + " left",
-                        period: ""
-                    })
-                }
-            } catch (err) { console.error("spend: " + err) }
-            win.spendRows = rows
-        }
-        xhr.open("GET", win.base + "usage")
-        xhr.send()
     }
 
     function addRows(pairs) {
@@ -114,6 +112,7 @@ ApplicationWindow {
         }
         feed.open("GET", "http://127.0.0.1:8099/balances.json")
         feed.send()
+
         if (!win.orgsArg) return
         for (const rec of win.orgsArg.split(";")) {
             const f = rec.split("|")
@@ -122,7 +121,7 @@ ApplicationWindow {
             const xhr = new XMLHttpRequest()
             xhr.onreadystatechange = function() {
                 if (xhr.readyState !== XMLHttpRequest.DONE) return
-                const row = { who: "OpenAI · " + label, amount: "", period: "" }
+                const row = { who: label, amount: "", period: "" }
                 if (xhr.status === 200) {
                     try {
                         const b = JSON.parse(xhr.responseText)
@@ -144,6 +143,32 @@ ApplicationWindow {
         }
     }
 
+    function loadSpend() {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            const rows = []
+            try {
+                for (const e of JSON.parse(xhr.responseText)) {
+                    const c = (e.usage || {}).providerCost
+                    if (!c || !c.currencyCode) continue
+                    const bal = typeof c.balance === "number" ? c.balance : null
+                    if (bal === null) continue
+                    const names = { openai: "OpenAI", codex: "Codex", claudeplatform: "Claude Platform",
+                                    venice: "Venice", mistral: "Mistral", grok: "Grok", perplexity: "Perplexity" }
+                    const pname = names[e.provider] || e.provider || "?"
+                    const acct = e.account || "account"
+                    rows.push({ who: acct.indexOf(pname) === 0 ? acct : pname + " · " + acct,
+                                amount: bal.toFixed(2) + " " + c.currencyCode + " left",
+                                period: "" })
+                }
+            } catch (err) { console.error("spend: " + err) }
+            win.spendRows = rows
+        }
+        xhr.open("GET", win.base + "usage")
+        xhr.send()
+    }
+
     header: ColumnLayout {
         spacing: 0
         ToolBar {
@@ -153,7 +178,7 @@ ApplicationWindow {
                 spacing: 4
                 ToolButton {
                     text: "Reload"
-                    onClicked: { view.reload(); if (win.spendOpen) win.loadSpend() }
+                    onClicked: { view.reload(); if (win.spendOpen) { win.loadBalances(); win.loadSpend() } }
                 }
                 ToolButton {
                     text: win.spendOpen ? "Hide spend" : "Spend"
@@ -164,7 +189,7 @@ ApplicationWindow {
                         if (win.spendOpen) { win.loadBalances(); win.loadSpend() }
                     }
                 }
-            Item { Layout.fillWidth: true }
+                Item { Layout.fillWidth: true }
                 BusyIndicator {
                     running: view.loading
                     visible: view.loading
@@ -185,8 +210,8 @@ ApplicationWindow {
                 width: parent.width - 12
                 spacing: 2
                 Text {
-                    visible: win.spendRows.length === 0
-                    text: "No spend data reported yet."
+                    visible: win.balanceRows.length + win.spendRows.length === 0
+                    text: "No balances reported yet."
                     font.pixelSize: 12
                     opacity: 0.7
                 }
@@ -199,7 +224,6 @@ ApplicationWindow {
                         font.pixelSize: 12
                         font.bold: true
                         text: modelData.who + " — " + modelData.amount
-                              + (modelData.period ? " (" + modelData.period + ")" : "")
                     }
                 }
                 Repeater {
@@ -210,7 +234,6 @@ ApplicationWindow {
                         font.family: "monospace"
                         font.pixelSize: 12
                         text: modelData.who + " — " + modelData.amount
-                              + (modelData.period ? " (" + modelData.period + ")" : "")
                     }
                 }
             }
@@ -224,20 +247,21 @@ ApplicationWindow {
         onLoadingChanged: function(req) {
             if (req.status !== WebEngineView.LoadSucceededStatus)
                 return
-            if (win.seeded || win.token === "")
+            if (!win.seeded && win.token !== "") {
+                win.seeded = true
+                const js = "try{localStorage.setItem('codexbar.dashboardToken',"
+                           + JSON.stringify(win.token) + ")}catch(e){}"
+                runJavaScript(js, function() { view.reload() })
                 return
-            win.seeded = true
-            const js = "try{localStorage.setItem('codexbar.dashboardToken',"
-                       + JSON.stringify(win.token) + ")}catch(e){}"
-            runJavaScript(js, function() { view.reload() })
+            }
+            win.relabelRuns = 0
+            applyLabels()
         }
         onUrlChanged: {
             const s = url.toString()
             if (s !== "" && s.indexOf(win.base) !== 0) {
                 Qt.openUrlExternally(s)
                 view.url = win.base
-        loadBalances()
-        loadSpend()
             }
         }
     }

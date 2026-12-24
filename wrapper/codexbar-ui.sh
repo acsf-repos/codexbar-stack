@@ -20,7 +20,11 @@ for _ in $(seq 1 40); do
     if [ -r "$state/openai-orgs.tsv" ]; then
       orgs=$(awk -F'\t' 'NF>=3 {printf "%s|%s|%s;", $1, $2, $3}' "$state/openai-orgs.tsv")
     fi
-    exec "$qml" "$(dirname "$0")/codexbar.qml" "$token" "$(cat "$token")" "$orgs"
+    labels=""
+    if [ -r "$state/labels.tsv" ]; then
+      labels=$(awk -F'\t' 'NF>=2 {printf "%s|%s;", $1, $2}' "$state/labels.tsv")
+    fi
+    exec "$qml" "$(dirname "$0")/codexbar.qml" "$token" "$(cat "$token")" "$orgs" "$labels"
   fi
   sleep 0.25
 done

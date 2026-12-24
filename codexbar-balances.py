@@ -199,6 +199,10 @@ def build():
 
 
 UPSTREAM = "http://127.0.0.1:8080"
+CLAUDE_SEAT_NAMES = {
+    "admin@example.com": "Claude Business Standard Seat 1",
+    "randersen@example.com": "Claude Business Standard Seat 2",
+}
 LABEL_FILE = os.path.expanduser("~/.local/share/codexbar-stack/labels.tsv")
 
 
@@ -222,8 +226,6 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
     text = body.decode("utf-8", "replace")
     route = path.split("?")[0].rstrip("/")
     col = 2 if route == "/usage" else 1
-    for k, v in label_map(col).items():
-        text = text.replace(k, v)
     if route == "/dashboard/v1/snapshot" and "application/json" in ctype:
         try:
             d = json.loads(text)
@@ -231,9 +233,21 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
                 # the "Codex local spend" card has nothing to scan in the container
                 if p.get("id") == "codex":
                     p["cost"] = None
+                # Claude accounts share an email domain with Codex seats, so the
+                # flat text map would mislabel them; name them structurally first.
+                if p.get("id") == "claude":
+                    for a in p.get("accounts") or []:
+                        email = (a.get("identity") or {}).get("accountEmail") or a.get("label") or ""
+                        name = CLAUDE_SEAT_NAMES.get(email)
+                        if name:
+                            a["label"] = name
+                            if isinstance(a.get("identity"), dict):
+                                a["identity"]["accountEmail"] = name
             text = json.dumps(d)
         except Exception:
             pass
+    for k, v in label_map(col).items():
+        text = text.replace(k, v)
     return text.encode()
 
 

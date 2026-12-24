@@ -200,8 +200,8 @@ def build():
 
 UPSTREAM = "http://127.0.0.1:8080"
 CLAUDE_SEAT_NAMES = {
-    "admin@example.com": "Claude Business Standard Seat 1",
-    "randersen@example.com": "Claude Business Standard Seat 2",
+    "admin@example.com": "Anthropic Teams (admin)",
+    "randersen@example.com": "Anthropic Teams (randersen)",
 }
 LABEL_FILE = os.path.expanduser("~/.local/share/codexbar-stack/labels.tsv")
 
@@ -229,6 +229,9 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
     if route == "/dashboard/v1/snapshot" and "application/json" in ctype:
         try:
             d = json.loads(text)
+            # Claude Platform's percent bar duplicates the API reserve shown in the
+            # strip, so the card is dropped from the snapshot.
+            d["providers"] = [p for p in d.get("providers", []) if p.get("id") != "claudeplatform"]
             for p in d.get("providers", []):
                 # the "Codex local spend" card has nothing to scan in the container
                 if p.get("id") in ("codex", "claude"):

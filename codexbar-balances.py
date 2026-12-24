@@ -192,10 +192,22 @@ def build():
         if r:
             subs.append({"who": r[0], "amount": r[1]})
     return [
-        {"title": "API Reserves", "rows": api},
-        {"title": "Subscription Usage Credits", "rows": subs},
-        {"title": "Miscellaneous Additional Credits", "rows": misc},
+        {"title": "API Reserves", "lines": align_lines(api)},
+        {"title": "Subscription Usage Credits", "lines": align_lines(subs)},
+        {"title": "Miscellaneous Additional Credits", "lines": align_lines(misc)},
     ]
+
+
+def align_lines(rows):
+    """Pad the ' - '-separated fields so columns start at the same position."""
+    split = [r["who"].split(" - ") for r in rows]
+    ncols = max((len(x) for x in split), default=0)
+    widths = [max((len(x[i]) for x in split if len(x) > i), default=0) for i in range(ncols)]
+    out = []
+    for cells, r in zip(split, rows):
+        parts = [cells[i].ljust(widths[i]) for i in range(len(cells))]
+        out.append(("  ".join(parts) + "  " if parts else "") + r["amount"])
+    return out
 
 
 UPSTREAM = "http://127.0.0.1:8080"
@@ -232,7 +244,19 @@ def rewrite(body: bytes, ctype: str, path: str = "") -> bytes:
             # Claude Platform's percent bar duplicates the API reserve shown in the
             # strip, so the card is dropped from the snapshot.
             d["providers"] = [p for p in d.get("providers", []) if p.get("id") != "claudeplatform"]
+            order = {"codex": 0, "claude": 1, "mistral": 2, "grok": 3}
+            d["providers"].sort(key=lambda p: order.get(p.get("id"), 9))
             for p in d.get("providers", []):
+                if p.get("id") == "mistral" and isinstance(p.get("display"), dict):
+                    p["display"]["sortKey"] = 30
+                if p.get("id") == "codex":
+                    pref = ["anold@example.com", "randersen@example.com",
+                            "admin@example.org"]
+                    acc = p.get("accounts") or []
+                    acc.sort(key=lambda a: pref.index((a.get("identity") or {}).get("accountEmail")
+                                                      or a.get("label"))
+                             if ((a.get("identity") or {}).get("accountEmail") or a.get("label")) in pref else 99)
+                    p["accounts"] = acc
                 # the "Codex local spend" card has nothing to scan in the container
                 if p.get("id") in ("codex", "claude"):
                     p["cost"] = None

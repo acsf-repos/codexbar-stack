@@ -69,7 +69,7 @@ ApplicationWindow {
                 const out = []
                 for (const sec of win.sections) {
                     out.push({ text: sec.title, header: true })
-                    for (const r of sec.rows || []) out.push({ text: r.who + " — " + r.amount, header: false })
+                    for (const l of sec.lines || []) out.push({ text: l, header: false })
                 }
                 win.lines = out
             } catch (e) { console.error("feed: " + e) }
